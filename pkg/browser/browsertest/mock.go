@@ -46,6 +46,10 @@ func (m *Mock) WaitNotVisible(_ context.Context, sel string) error {
 	return m.record("WaitNotVisible", sel)
 }
 
+func (m *Mock) WaitForAnimations(_ context.Context) error {
+	return m.record("WaitForAnimations")
+}
+
 func (m *Mock) Click(_ context.Context, sel string) error {
 	return m.record("Click", sel)
 }

@@ -21,6 +21,15 @@ func (c *ChromeDP) WaitNotVisible(ctx context.Context, sel string) error {
 	return chromedp.Run(ctx, chromedp.WaitNotVisible(sel, chromedp.BySearch))
 }
 
+// WaitForAnimations waits for finite page animations to finish.
+func (c *ChromeDP) WaitForAnimations(ctx context.Context) error {
+	return chromedp.Run(ctx, chromedp.Poll(`!document.getAnimations().some(animation =>
+		(animation.playState === 'running' || animation.pending) &&
+		animation.effect &&
+		Number.isFinite(animation.effect.getComputedTiming().endTime)
+	)`, nil))
+}
+
 func (c *ChromeDP) Click(ctx context.Context, sel string) error {
 	return chromedp.Run(ctx, chromedp.Click(sel, chromedp.BySearch))
 }

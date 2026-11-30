@@ -7,6 +7,22 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.14] - 2026-11-30
+
+### Bug Fixes
+
+- Fix Grafana rejecting variable queries and user storage updates when using API key login because request headers
+  were lost
+
+### Dependencies
+
+<!-- cspell:ignore gobwas klauspost -->
+
+- Update WebSocket dependency `github.com/gobwas/ws` to v1.5.0
+- Update `github.com/klauspost/compress` to v1.20.2 and `golang.org/x/crypto` to v0.59.0
+- Update `golang.org/x/net` to v0.62.0, `golang.org/x/sys` to v0.50.0, and `golang.org/x/text` to v0.44.0
+- Update Docker builds to Go 1.27.4
+
 ## [1.0.13] - 2026-09-06
 
 ### Features

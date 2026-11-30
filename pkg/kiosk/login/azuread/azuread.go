@@ -55,6 +55,10 @@ func azureADLoginFlow(ctx context.Context, cfg *config.Config, b browser.Browser
 	if err := b.WaitVisible(ctx, `//input[@name="loginfmt"]`); err != nil {
 		return err
 	}
+	log.Println("Waiting for animations before entering username")
+	if err := b.WaitForAnimations(ctx); err != nil {
+		return err
+	}
 	log.Println("Microsoft login page detected, entering username")
 	if err := b.SendKeys(ctx, `//input[@name="loginfmt"]`, cfg.Target.Username); err != nil {
 		return err
@@ -64,6 +68,10 @@ func azureADLoginFlow(ctx context.Context, cfg *config.Config, b browser.Browser
 	}
 	log.Println("username submitted, waiting for password field")
 	if err := b.WaitVisible(ctx, `//input[@name="passwd"]`); err != nil {
+		return err
+	}
+	log.Println("Waiting for animations before entering password")
+	if err := b.WaitForAnimations(ctx); err != nil {
 		return err
 	}
 	log.Println("password field detected, entering password")

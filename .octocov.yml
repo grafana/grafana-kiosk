@@ -1,0 +1,15 @@
+coverage:
+  paths:
+    - coverage.out
+codeToTestRatio:
+  code:
+    - '**/*.go'
+    - '!**/*_test.go'
+  test:
+    - '**/*_test.go'
+testExecutionTime:
+  if: is_pull_request
+body:
+  if: is_pull_request
+summary:
+  if: true

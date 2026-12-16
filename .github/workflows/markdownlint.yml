@@ -1,0 +1,29 @@
+name: Markdown Lint
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '**.md'
+      - '.markdownlint-cli2.yaml'
+  pull_request:
+    paths:
+      - '**.md'
+      - '.markdownlint-cli2.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  markdownlint:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
+        with:
+          config: .markdownlint-cli2.yaml

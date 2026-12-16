@@ -1,5 +1,4 @@
 //go:build mage
-// +build mage
 
 package main
 
@@ -11,10 +10,10 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
-	// mg contains helpful utility functions, like Deps
 )
 
 // Build namespace
@@ -99,58 +98,59 @@ func getVersion() string {
 // If not set, running mage will list available targets
 var Default = Build.Local
 
-func buildCommand(command string, arch string) error {
+func buildCommandWithVersion(command, arch, version string) error {
 	env, ok := archTargets[arch]
 	if !ok {
 		return fmt.Errorf("unknown arch %s", arch)
 	}
 	log.Printf("Building %s/%s\n", arch, command)
-	outDir := fmt.Sprintf("./bin/%s/%s", arch, command)
+	binary := command
+	if env["GOOS"] == "windows" {
+		binary += ".exe"
+	}
+	outDir := fmt.Sprintf("./bin/%s/%s", arch, binary)
 	cmdDir := fmt.Sprintf("./pkg/cmd/%s", command)
-	if err := sh.RunWith(
+	start := time.Now()
+	err := sh.RunWith(
 		env,
 		"go",
 		"build",
 		"-ldflags",
-		fmt.Sprintf("-X main.Version=%s", getVersion()),
-		"-o", outDir, cmdDir); err != nil {
-		return err
-	}
-
-	// intentionally ignores errors
-	sh.RunV("chmod", "+x", outDir)
-	return nil
+		fmt.Sprintf("-X main.Version=%s", version),
+		"-o", outDir, cmdDir)
+	log.Printf("Built %s/%s in %s\n", arch, binary, time.Since(start).Round(time.Millisecond))
+	return err
 }
 
 func kioskCmd() error {
-	return buildCommand("grafana-kiosk", runtime.GOOS+"_"+runtime.GOARCH)
+	return buildCommandWithVersion("grafana-kiosk", runtime.GOOS+"_"+runtime.GOARCH, getVersion())
 }
 
 func buildCmdAll() error {
+	version := getVersion()
+	errs := make(chan error, len(archTargets))
 	for anArch := range archTargets {
-		if err := buildCommand("grafana-kiosk", anArch); err != nil {
+		go func(arch string) {
+			errs <- buildCommandWithVersion("grafana-kiosk", arch, version)
+		}(anArch)
+	}
+	for range archTargets {
+		if err := <-errs; err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func testVerbose() error {
+func runTests(verbose bool) error {
 	os.Setenv("GO111MODULE", "on")
 	os.Setenv("CGO_ENABLED", "0")
-	if err := sh.RunV("go", "test", "-v", "-coverpkg=./...", "--coverprofile=coverage.out", "./pkg/..."); err != nil {
-		return err
+	args := []string{"test"}
+	if verbose {
+		args = append(args, "-v")
 	}
-	if err := sh.RunV("go", "tool", "cover", "-func", "coverage.out"); err != nil {
-		return err
-	}
-	return sh.RunV("go", "tool", "cover", "-html=coverage.out", "-o", "coverage.html")
-}
-
-func test() error {
-	os.Setenv("GO111MODULE", "on")
-	os.Setenv("CGO_ENABLED", "0")
-	if err := sh.RunV("go", "test", "-coverpkg=./...", "--coverprofile=coverage.out", "./pkg/..."); err != nil {
+	args = append(args, "-coverpkg=./...", "--coverprofile=coverage.out", "./pkg/...")
+	if err := sh.RunV("go", args...); err != nil {
 		return err
 	}
 	if err := sh.RunV("go", "tool", "cover", "-func", "coverage.out"); err != nil {
@@ -161,10 +161,7 @@ func test() error {
 
 // Format Formats the source files
 func (Build) Format() error {
-	if err := sh.RunV("gofmt", "-w", "./pkg"); err != nil {
-		return err
-	}
-	return nil
+	return sh.RunV("gofmt", "-w", "./pkg")
 }
 
 // Local Minimal build
@@ -177,21 +174,19 @@ func (Build) Local(ctx context.Context) {
 
 // CI Lint/Format/Test/Build
 func (Build) CI(ctx context.Context) {
-	mg.Deps(
-		Build.Lint,
-		Build.Format,
-		Test.Verbose,
-		Clean,
-		buildCmdAll,
-	)
+	mg.Deps(Build.Format)
+	mg.Deps(Build.Lint, Test.Verbose)
+	mg.Deps(Clean, buildCmdAll)
 }
 
 // All build all
 func (Build) All(ctx context.Context) {
-	mg.Deps(
+	mg.SerialDeps(
 		Build.Lint,
 		Build.Format,
 		Test.Verbose,
+	)
+	mg.Deps(
 		buildCmdAll,
 	)
 }
@@ -210,31 +205,28 @@ func (Build) Lint() error {
 }
 
 // Verbose Run tests in verbose mode
-func (Test) Verbose() {
-	mg.Deps(
-		testVerbose,
-	)
+func (Test) Verbose() error {
+	return runTests(true)
 }
 
 // Default Run tests in normal mode
-func (Test) Default() {
-	mg.Deps(
-		test,
-	)
+func (Test) Default() error {
+	return runTests(false)
+}
+
+// Integration Run integration tests (requires Docker and Chrome/Chromium)
+func (Test) Integration() error {
+	os.Setenv("GO111MODULE", "on")
+	os.Setenv("CGO_ENABLED", "0")
+	return sh.RunV("go", "test", "-tags", "integration", "-v", "-timeout", "120s", "./pkg/kiosk/integration/...")
 }
 
 // Clean Removes built files
 func Clean() {
 	log.Printf("Cleaning all")
-	os.RemoveAll("./bin/linux_386")
-	os.RemoveAll("./bin/linux_amd64")
-	os.RemoveAll("./bin/linux_arm64")
-	os.RemoveAll("./bin/linux_armv5")
-	os.RemoveAll("./bin/linux_armv6")
-	os.RemoveAll("./bin/linux_armv7")
-	os.RemoveAll("./bin/darwin_amd64")
-	os.RemoveAll("./bin/darwin_arm64")
-	os.RemoveAll("./bin/windows_amd64")
+	for arch := range archTargets {
+		os.RemoveAll("./bin/" + arch)
+	}
 }
 
 // Local Build and Run
